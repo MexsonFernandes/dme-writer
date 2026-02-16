@@ -1,0 +1,202 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String     @id @default(cuid())
+  email        String     @unique
+  password     String
+  fullName     String     @default("")
+  providerName String
+  phone        String?
+  address      String?
+  city         String?
+  state        String?
+  zipCode      String?
+  npi          String?    @unique
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  isActive     Boolean    @default(true)
+  auditLogs    AuditLog[]
+  claims       Claim[]
+  patients     Patient[]
+
+  @@map("users")
+}
+
+model Claim {
+  id          String      @id @default(cuid())
+  userId      String
+  patientId   String?
+  claimNumber String      @unique
+  title       String
+  status      ClaimStatus @default(DRAFT)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  auditLogs   AuditLog[]
+  claimData   ClaimData?
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  patient     Patient?    @relation(fields: [patientId], references: [id], onDelete: SetNull)
+  documents   Document[]
+  narratives  Narrative[]
+
+  @@index([userId])
+  @@index([patientId])
+  @@index([status])
+  @@map("claims")
+}
+
+model Patient {
+  id           String    @id @default(cuid())
+  userId       String
+  firstName    String
+  lastName     String
+  dateOfBirth  DateTime
+  sexAtBirth   Gender?
+  phone        String?
+  email        String?
+  addressLine1 String?
+  addressLine2 String?
+  city         String?
+  state        String?
+  zipCode      String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  claims       Claim[]
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([lastName, firstName])
+  @@map("patients")
+}
+
+model Document {
+  id               String           @id @default(cuid())
+  claimId          String
+  fileName         String
+  filePath         String
+  fileSize         BigInt?
+  fileType         DocumentType     @default(PATIENT_RECORD)
+  documentIntakeType String?
+  mimeType         String?
+  uploadedAt       DateTime         @default(now())
+  extractionStatus ExtractionStatus @default(PENDING)
+  extractedData    String?          @db.LongText
+  claim            Claim            @relation(fields: [claimId], references: [id], onDelete: Cascade)
+
+  @@index([claimId])
+  @@index([extractionStatus])
+  @@map("documents")
+}
+
+model ClaimData {
+  id                      String           @id @default(cuid())
+  claimId                 String           @unique
+  patientName             String?
+  patientDob              DateTime?
+  patientGender           Gender?
+  patientPhone            String?
+  patientAddress          String?
+  physicianName           String?
+  physicianNpi            String?
+  physicianPhone          String?
+  physicianLicense        String?
+  equipmentDescription    String?
+  equipmentCptCode        String?
+  equipmentHcpcsCode      String?
+  diagnosisCode1          String?
+  diagnosisCode2          String?
+  diagnosisCode3          String?
+  diagnosisDescription    String?
+  relatedConditions       String?
+  priorTreatments         String?
+  clinicalMotivation      String?
+  frequencyPerMonth       Int?
+  durationInMonths        Int?
+  medicalNecessitySummary String?
+  validationErrors        String?          @db.LongText
+  validationStatus        ValidationStatus @default(INCOMPLETE)
+  createdAt               DateTime         @default(now())
+  updatedAt               DateTime         @updatedAt
+  claim                   Claim            @relation(fields: [claimId], references: [id], onDelete: Cascade)
+
+  @@index([validationStatus])
+  @@map("claim_data")
+}
+
+model Narrative {
+  id               String           @id @default(cuid())
+  claimId          String
+  content          String           @db.LongText
+  version          Int              @default(1)
+  generatedAt      DateTime         @default(now())
+  generationStatus GenerationStatus @default(PENDING)
+  aiModel          String?
+  tokenUsage       String?          @db.LongText
+  isFinal          Boolean          @default(false)
+  claim            Claim            @relation(fields: [claimId], references: [id], onDelete: Cascade)
+
+  @@index([claimId])
+  @@index([isFinal])
+  @@map("narratives")
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  claimId   String?
+  action    String
+  details   String?  @db.LongText
+  createdAt DateTime @default(now())
+  claim     Claim?   @relation(fields: [claimId], references: [id])
+  user      User?    @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([claimId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+enum ClaimStatus {
+  DRAFT
+  IN_PROGRESS
+  READY
+  SUBMITTED
+}
+
+enum DocumentType {
+  PATIENT_RECORD
+  PHYSICIAN_ORDER
+  SUPPORTING
+}
+
+enum ExtractionStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum Gender {
+  M
+  F
+  OTHER
+}
+
+enum ValidationStatus {
+  INCOMPLETE
+  COMPLETE
+  WARNINGS
+}
+
+enum GenerationStatus {
+  PENDING
+  GENERATING
+  COMPLETED
+  FAILED
+}
